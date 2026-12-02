@@ -12,15 +12,13 @@ import {
   users,
   vitals,
 } from "@/lib/schema";
-import { requireOperator } from "@/lib/auth";
+import { requireAccess } from "@/lib/auth";
 import { classifyBp, classifyPulse, classifyTemp } from "@/lib/clinical";
 import { desc, eq } from "drizzle-orm";
 
 export async function GET() {
-  const operator = await requireOperator();
-  if (!operator) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const auth = await requireAccess({ anyNav: ["overview"] });
+  if (!auth.ok) return auth.response;
 
   const start = Date.now();
   await ensureControlSchema();

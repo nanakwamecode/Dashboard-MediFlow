@@ -1,7 +1,15 @@
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
+import { NextResponse } from "next/server";
 import { db, ensureControlSchema } from "./db";
-import { staffProfiles, users } from "./schema";
+import { rolePermissions, staffProfiles, users } from "./schema";
+import {
+  ALL_NAV_KEYS,
+  ALL_TAB_KEYS,
+  DEFAULT_ROLE_DEFINITIONS,
+  type NavPermissionKey,
+  type TabPermissionKey,
+} from "./permissions";
 import { eq } from "drizzle-orm";
 
 const SESSION_COOKIE = "mf_admin_session";
@@ -18,6 +26,15 @@ export interface SessionPayload {
   username: string;
   displayName: string;
   role?: string;
+}
+
+export interface OperatorContext extends SessionPayload {
+  role: string;
+  department: string;
+  phone: string | null;
+  allowedNavs: string[];
+  allowedTabs: string[];
+  hasCustomOverride: boolean;
 }
 
 export async function createSession(payload: SessionPayload) {
@@ -52,7 +69,41 @@ export async function getSession(): Promise<SessionPayload | null> {
   }
 }
 
-export async function requireOperator(): Promise<SessionPayload | null> {
+export async function resolveUserPermissions(
+  role: string,
+  customNavs?: string[] | null,
+  customTabs?: string[] | null
+): Promise<{
+  allowedNavs: string[];
+  allowedTabs: string[];
+  hasCustomOverride: boolean;
+}> {
+  const [roleRow] = await db
+    .select()
+    .from(rolePermissions)
+    .where(eq(rolePermissions.role, role))
+    .limit(1);
+
+  const fallback =
+    DEFAULT_ROLE_DEFINITIONS.find((d) => d.role === role) ??
+    (role === "admin"
+      ? { allowedNavs: ALL_NAV_KEYS, allowedTabs: ALL_TAB_KEYS }
+      : { allowedNavs: ["overview"], allowedTabs: [] });
+
+  const baseNavs = roleRow?.allowedNavs ?? fallback.allowedNavs;
+  const baseTabs = roleRow?.allowedTabs ?? fallback.allowedTabs;
+
+  const hasCustomOverride =
+    Array.isArray(customNavs) || Array.isArray(customTabs);
+
+  return {
+    allowedNavs: Array.isArray(customNavs) ? customNavs : baseNavs,
+    allowedTabs: Array.isArray(customTabs) ? customTabs : baseTabs,
+    hasCustomOverride,
+  };
+}
+
+export async function requireOperator(): Promise<OperatorContext | null> {
   const session = await getSession();
   if (!session) return null;
 
@@ -62,8 +113,12 @@ export async function requireOperator(): Promise<SessionPayload | null> {
       id: users.id,
       username: users.username,
       displayName: users.displayName,
+      phone: users.phone,
       role: staffProfiles.role,
       status: staffProfiles.status,
+      department: staffProfiles.department,
+      customNavs: staffProfiles.customNavs,
+      customTabs: staffProfiles.customTabs,
     })
     .from(users)
     .leftJoin(staffProfiles, eq(users.id, staffProfiles.userId))
@@ -74,12 +129,65 @@ export async function requireOperator(): Promise<SessionPayload | null> {
     return null;
   }
 
+  const role = row.role ?? "admin";
+  const perms = await resolveUserPermissions(
+    role,
+    row.customNavs,
+    row.customTabs
+  );
+
   return {
     userId: row.id,
     username: row.username,
     displayName: row.displayName,
-    role: row.role ?? "admin",
+    phone: row.phone,
+    role,
+    department: row.department ?? "Administration",
+    ...perms,
   };
+}
+
+export async function requireAccess(options?: {
+  anyNav?: NavPermissionKey[];
+  tab?: TabPermissionKey;
+}): Promise<
+  | { ok: true; operator: OperatorContext }
+  | { ok: false; response: NextResponse }
+> {
+  const operator = await requireOperator();
+  if (!operator) {
+    return {
+      ok: false,
+      response: NextResponse.json({ error: "Unauthorized" }, { status: 401 }),
+    };
+  }
+
+  if (options?.anyNav && options.anyNav.length > 0) {
+    const hasNav = options.anyNav.some((n) =>
+      operator.allowedNavs.includes(n)
+    );
+    if (!hasNav) {
+      return {
+        ok: false,
+        response: NextResponse.json(
+          { error: "Forbidden: your role cannot access this module." },
+          { status: 403 }
+        ),
+      };
+    }
+  }
+
+  if (options?.tab && !operator.allowedTabs.includes(options.tab)) {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        { error: "Forbidden: your role cannot access this tab." },
+        { status: 403 }
+      ),
+    };
+  }
+
+  return { ok: true, operator };
 }
 
 export async function deleteSession() {

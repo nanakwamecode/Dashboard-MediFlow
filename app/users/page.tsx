@@ -7,6 +7,7 @@ import {
   KeyRound,
   Plus,
   ShieldAlert,
+  Sliders,
   Trash2,
   UserCheck,
   UserX,
@@ -14,18 +15,35 @@ import {
 import ControlShell from "@/components/layout/ControlShell";
 import Modal from "@/components/common/Modal";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
+import RolePermissionsMatrix from "@/components/users/RolePermissionsMatrix";
 import { useToast } from "@/components/common/ToastProvider";
 import { useAuthStore } from "@/store/authStore";
-import { STAFF_ROLES } from "@/lib/clinical";
+import { NAV_PERMISSIONS, TAB_PERMISSIONS } from "@/lib/permissions";
 import { cn, formatFullDate } from "@/lib/utils";
-import type { OtpCodeRow, StaffMember } from "@/types";
+import type { OtpCodeRow, RolePermission, StaffMember } from "@/types";
 
 export default function UsersPage() {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
   const currentUser = useAuthStore((s) => s.user);
+  const checkSession = useAuthStore((s) => s.checkSession);
 
-  const [tab, setTab] = useState<"staff" | "otps">("staff");
+  const allowedTabs = currentUser?.allowedTabs ?? [];
+  const canStaff = allowedTabs.includes("tab:users_staff");
+  const canRoles = allowedTabs.includes("tab:users_roles");
+  const canOtps = allowedTabs.includes("tab:users_otps");
+
+  const defaultTab = canStaff ? "staff" : canRoles ? "roles" : "otps";
+  const [selectedTab, setSelectedTab] = useState<"staff" | "roles" | "otps">(
+    defaultTab
+  );
+  const tab =
+    (selectedTab === "staff" && canStaff) ||
+    (selectedTab === "roles" && canRoles) ||
+    (selectedTab === "otps" && canOtps)
+      ? selectedTab
+      : defaultTab;
+
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<StaffMember | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<StaffMember | null>(null);
@@ -37,7 +55,21 @@ export default function UsersPage() {
       if (!res.ok) throw new Error("Failed to fetch staff");
       return (await res.json()).data;
     },
+    enabled: canStaff,
   });
+
+  const { data: rolesData, isLoading: rolesLoading } = useQuery<{
+    roles: RolePermission[];
+  }>({
+    queryKey: ["roles"],
+    queryFn: async () => {
+      const res = await fetch("/api/roles");
+      if (!res.ok) throw new Error("Failed to fetch roles");
+      return (await res.json()).data;
+    },
+  });
+
+  const roles = rolesData?.roles ?? [];
 
   const { data: otps = [], isLoading: otpsLoading } = useQuery<OtpCodeRow[]>({
     queryKey: ["otps"],
@@ -46,6 +78,7 @@ export default function UsersPage() {
       if (!res.ok) throw new Error("Failed to fetch OTPs");
       return (await res.json()).data;
     },
+    enabled: canOtps,
   });
 
   const toggleStatusMut = useMutation({
@@ -104,39 +137,59 @@ export default function UsersPage() {
     onError: (e: Error) => showToast(e.message, "error"),
   });
 
+  const roleLabelMap = new Map(roles.map((r) => [r.role, r.label]));
+
   return (
     <ControlShell
-      title="Staff Accounts & OTP Security"
-      subtitle={`${staff.length} registered MediFlow operators · Role management, password resets & OTP audit`}
+      title="Staff, Roles & Access Control"
+      subtitle={`${staff.length} registered MediFlow operators · Control which navs & tabs every role or user can access`}
       actions={
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <div className="flex rounded-xl border border-border bg-card p-1">
-            <button
-              type="button"
-              onClick={() => setTab("staff")}
-              className={cn(
-                "cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold",
-                tab === "staff"
-                  ? "bg-accent text-white"
-                  : "text-ink-3 hover:text-ink"
-              )}
-            >
-              Staff ({staff.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setTab("otps")}
-              className={cn(
-                "cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold",
-                tab === "otps"
-                  ? "bg-accent text-white"
-                  : "text-ink-3 hover:text-ink"
-              )}
-            >
-              OTP Monitor ({otps.length})
-            </button>
+            {canStaff && (
+              <button
+                type="button"
+                onClick={() => setSelectedTab("staff")}
+                className={cn(
+                  "cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold",
+                  tab === "staff"
+                    ? "bg-accent text-white"
+                    : "text-ink-3 hover:text-ink"
+                )}
+              >
+                Staff ({staff.length})
+              </button>
+            )}
+            {canRoles && (
+              <button
+                type="button"
+                onClick={() => setSelectedTab("roles")}
+                className={cn(
+                  "cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold",
+                  tab === "roles"
+                    ? "bg-accent text-white"
+                    : "text-ink-3 hover:text-ink"
+                )}
+              >
+                Role Access ({roles.length})
+              </button>
+            )}
+            {canOtps && (
+              <button
+                type="button"
+                onClick={() => setSelectedTab("otps")}
+                className={cn(
+                  "cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold",
+                  tab === "otps"
+                    ? "bg-accent text-white"
+                    : "text-ink-3 hover:text-ink"
+                )}
+              >
+                OTP Monitor ({otps.length})
+              </button>
+            )}
           </div>
-          {tab === "staff" && (
+          {tab === "staff" && canStaff && (
             <button
               type="button"
               onClick={() => {
@@ -152,14 +205,18 @@ export default function UsersPage() {
         </div>
       }
     >
-      {tab === "staff" ? (
+      {!canStaff && !canRoles && !canOtps ? (
+        <div className="rounded-2xl border border-border bg-card p-10 text-center text-xs font-semibold text-ink-3">
+          No sub-tabs under Staff & Roles are enabled for your account.
+        </div>
+      ) : tab === "staff" ? (
         <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-card">
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-xs">
               <thead>
                 <tr className="border-b border-border bg-bg/60 font-mono text-[10px] font-bold tracking-wider text-ink-3 uppercase">
                   <th className="px-4 py-3">Staff Member</th>
-                  <th className="px-4 py-3">Role & Dept</th>
+                  <th className="px-4 py-3">Role & Access</th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3">Clinical Attribution</th>
                   <th className="px-4 py-3">Joined</th>
@@ -176,6 +233,9 @@ export default function UsersPage() {
                 ) : (
                   staff.map((m) => {
                     const isSelf = m.id === currentUser?.id;
+                    const hasCustom =
+                      Array.isArray(m.customNavs) ||
+                      Array.isArray(m.customTabs);
                     return (
                       <tr key={m.id} className="hover:bg-bg/40">
                         <td className="px-4 py-3">
@@ -193,8 +253,17 @@ export default function UsersPage() {
                           </div>
                         </td>
                         <td className="px-4 py-3">
-                          <div className="font-bold capitalize text-ink-2">
-                            {m.role.replace("_", " ")}
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-bold text-ink-2">
+                              {roleLabelMap.get(m.role) ||
+                                m.role.replace("_", " ")}
+                            </span>
+                            {hasCustom && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-blue-bg px-2 py-0.5 font-mono text-[10px] font-bold text-blue">
+                                <Sliders className="h-2.5 w-2.5" />
+                                Custom Override
+                              </span>
+                            )}
                           </div>
                           <div className="text-[11px] text-ink-3">
                             {m.department}
@@ -227,11 +296,11 @@ export default function UsersPage() {
                                 setEditing(m);
                                 setModalOpen(true);
                               }}
-                              title="Edit / Reset Password"
+                              title="Edit Role / Access / Reset Password"
                               className="flex cursor-pointer items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-[11px] font-bold text-ink-2 hover:bg-bg-2"
                             >
                               <Edit3 className="h-3 w-3" />
-                              Edit / Reset
+                              Role & Access
                             </button>
                             {!isSelf && (
                               <>
@@ -270,6 +339,14 @@ export default function UsersPage() {
             </table>
           </div>
         </div>
+      ) : tab === "roles" ? (
+        rolesLoading ? (
+          <div className="rounded-2xl border border-border bg-card p-12 text-center text-xs text-ink-3">
+            Loading role permission matrix…
+          </div>
+        ) : (
+          <RolePermissionsMatrix roles={roles} />
+        )
       ) : (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4 shadow-card">
@@ -387,8 +464,10 @@ export default function UsersPage() {
         <StaffModalForm
           key={editing?.id ?? "new-staff"}
           editing={editing}
+          roles={roles}
           currentUserId={currentUser?.id}
           onClose={() => setModalOpen(false)}
+          onSaved={checkSession}
         />
       )}
 
@@ -406,20 +485,27 @@ export default function UsersPage() {
 
 function StaffModalForm({
   editing,
+  roles,
   currentUserId,
   onClose,
+  onSaved,
 }: {
   editing: StaffMember | null;
+  roles: RolePermission[];
   currentUserId?: string;
   onClose: () => void;
+  onSaved: () => Promise<void>;
 }) {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
 
+  const initialRole = editing?.role ?? "doctor";
+  const roleDefaults = roles.find((r) => r.role === initialRole);
+
   const [username, setUsername] = useState(editing?.username ?? "");
   const [displayName, setDisplayName] = useState(editing?.displayName ?? "");
   const [phone, setPhone] = useState(editing?.phone ?? "");
-  const [role, setRole] = useState(editing?.role ?? "doctor");
+  const [role, setRole] = useState(initialRole);
   const [department, setDepartment] = useState(
     editing?.department ?? "General OPD"
   );
@@ -429,8 +515,57 @@ function StaffModalForm({
   const [password, setPassword] = useState("");
   const [notes, setNotes] = useState(editing?.notes ?? "");
 
+  const hasInitialOverride =
+    Array.isArray(editing?.customNavs) || Array.isArray(editing?.customTabs);
+  const [useCustomOverride, setUseCustomOverride] = useState(hasInitialOverride);
+  const [customNavs, setCustomNavs] = useState<string[]>(
+    editing?.customNavs ?? roleDefaults?.allowedNavs ?? []
+  );
+  const [customTabs, setCustomTabs] = useState<string[]>(
+    editing?.customTabs ?? roleDefaults?.allowedTabs ?? []
+  );
+
+  const selectedRoleDef = roles.find((r) => r.role === role);
+
+  const handleRoleChange = (nextRole: string) => {
+    setRole(nextRole);
+    const found = roles.find((r) => r.role === nextRole);
+    if (found && !useCustomOverride) {
+      setCustomNavs(found.allowedNavs);
+      setCustomTabs(found.allowedTabs);
+    }
+  };
+
+  const handleToggleOverride = (enabled: boolean) => {
+    setUseCustomOverride(enabled);
+    if (enabled && selectedRoleDef) {
+      setCustomNavs((prev) =>
+        prev.length > 0 ? prev : selectedRoleDef.allowedNavs
+      );
+      setCustomTabs((prev) =>
+        prev.length > 0 ? prev : selectedRoleDef.allowedTabs
+      );
+    }
+  };
+
+  const toggleCustomNav = (key: string) => {
+    setCustomNavs((prev) =>
+      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
+    );
+  };
+
+  const toggleCustomTab = (key: string) => {
+    setCustomTabs((prev) =>
+      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
+    );
+  };
+
   const saveMut = useMutation({
     mutationFn: async () => {
+      const overridePayload = useCustomOverride
+        ? { customNavs, customTabs }
+        : { customNavs: null, customTabs: null };
+
       const res = await fetch(
         editing ? `/api/users/${editing.id}` : "/api/users",
         {
@@ -445,6 +580,7 @@ function StaffModalForm({
                   department,
                   status,
                   notes,
+                  ...overridePayload,
                   ...(password.trim() ? { newPassword: password } : {}),
                 }
               : {
@@ -455,6 +591,7 @@ function StaffModalForm({
                   department,
                   password,
                   notes,
+                  ...overridePayload,
                 }
           ),
         }
@@ -463,9 +600,10 @@ function StaffModalForm({
       if (!res.ok) throw new Error(json.error || "Failed to save staff account");
       return json.data;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["staff"] });
-      queryClient.invalidateQueries({ queryKey: ["overview"] });
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["staff"] });
+      await queryClient.invalidateQueries({ queryKey: ["overview"] });
+      await onSaved();
       showToast(editing ? "Staff account updated" : "Staff account created");
       onClose();
     },
@@ -483,10 +621,10 @@ function StaffModalForm({
       onClose={onClose}
       title={
         editing
-          ? `Manage Staff — @${editing.username}`
+          ? `Manage Staff & Access — @${editing.username}`
           : "Create MediFlow Staff Account"
       }
-      maxWidth="max-w-lg"
+      maxWidth="max-w-2xl"
     >
       <form
         onSubmit={(e) => {
@@ -532,14 +670,14 @@ function StaffModalForm({
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
-            <label className={labelClass}>Role</label>
+            <label className={labelClass}>Assigned Role</label>
             <select
               value={role}
-              onChange={(e) => setRole(e.target.value)}
+              onChange={(e) => handleRoleChange(e.target.value)}
               className={inputClass}
             >
-              {STAFF_ROLES.map((r) => (
-                <option key={r.value} value={r.value}>
+              {roles.map((r) => (
+                <option key={r.role} value={r.role}>
                   {r.label}
                 </option>
               ))}
@@ -554,6 +692,114 @@ function StaffModalForm({
               className={inputClass}
             />
           </div>
+        </div>
+
+        {/* Role preview & optional per-user custom nav/tab overrides */}
+        <div className="rounded-xl border border-border bg-bg/60 p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="text-xs font-bold text-ink">
+                Nav & Tab Access Control
+              </div>
+              <div className="text-[11px] text-ink-3">
+                {useCustomOverride
+                  ? "Custom per-user permissions active (overrides role defaults)"
+                  : `Inherits "${selectedRoleDef?.label ?? role}" role permissions`}
+              </div>
+            </div>
+            <label className="flex cursor-pointer items-center gap-2 text-xs font-bold text-ink-2">
+              <input
+                type="checkbox"
+                checked={useCustomOverride}
+                onChange={(e) => handleToggleOverride(e.target.checked)}
+                className="accent-accent"
+              />
+              <span>Custom Override</span>
+            </label>
+          </div>
+
+          {!useCustomOverride ? (
+            <div className="flex flex-wrap gap-1.5">
+              {(selectedRoleDef?.allowedNavs ?? []).map((n) => {
+                const def = NAV_PERMISSIONS.find((x) => x.key === n);
+                return (
+                  <span
+                    key={n}
+                    className="rounded-lg border border-border bg-card px-2 py-0.5 font-mono text-[10px] font-semibold text-ink-2"
+                  >
+                    {def?.label || n}
+                  </span>
+                );
+              })}
+              {(selectedRoleDef?.allowedNavs?.length ?? 0) === 0 && (
+                <span className="text-[11px] text-ink-4">
+                  No navigation items granted by this role yet.
+                </span>
+              )}
+            </div>
+          ) : (
+            <div className="space-y-3 border-t border-border/60 pt-3">
+              <div>
+                <div className="mb-1.5 font-mono text-[10px] font-bold text-ink-3 uppercase">
+                  Allowed Sidebar Nav Items
+                </div>
+                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+                  {NAV_PERMISSIONS.map((n) => {
+                    const checked = customNavs.includes(n.key);
+                    return (
+                      <label
+                        key={n.key}
+                        className={cn(
+                          "flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold",
+                          checked
+                            ? "border-accent/40 bg-accent/10 text-ink"
+                            : "border-border bg-card text-ink-3"
+                        )}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleCustomNav(n.key)}
+                          className="accent-accent"
+                        />
+                        <span className="truncate">{n.label}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <div className="mb-1.5 font-mono text-[10px] font-bold text-ink-3 uppercase">
+                  Allowed Module Sub-Tabs
+                </div>
+                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                  {TAB_PERMISSIONS.map((t) => {
+                    const checked = customTabs.includes(t.key);
+                    return (
+                      <label
+                        key={t.key}
+                        className={cn(
+                          "flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold",
+                          checked
+                            ? "border-status-normal-border bg-status-normal-bg text-ink"
+                            : "border-border bg-card text-ink-3"
+                        )}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleCustomTab(t.key)}
+                          className="accent-accent"
+                        />
+                        <span className="truncate">{t.label}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
         {editing && (

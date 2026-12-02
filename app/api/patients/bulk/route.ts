@@ -1,15 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db, ensureControlSchema } from "@/lib/db";
 import { patients } from "@/lib/schema";
-import { requireOperator } from "@/lib/auth";
+import { requireAccess } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
 import { inArray } from "drizzle-orm";
 
 export async function POST(req: NextRequest) {
-  const operator = await requireOperator();
-  if (!operator) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const auth = await requireAccess({ anyNav: ["patients"] });
+  if (!auth.ok) return auth.response;
+  const operator = auth.operator;
 
   await ensureControlSchema();
   const body = (await req.json().catch(() => null)) as Record<

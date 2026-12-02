@@ -7,16 +7,18 @@ import {
   staffProfiles,
   users,
 } from "@/lib/schema";
-import { requireOperator } from "@/lib/auth";
+import { requireAccess } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
+import { ALL_NAV_KEYS, ALL_TAB_KEYS } from "@/lib/permissions";
 import { desc, eq } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 
+const VALID_NAV = new Set<string>(ALL_NAV_KEYS);
+const VALID_TAB = new Set<string>(ALL_TAB_KEYS);
+
 export async function GET() {
-  const operator = await requireOperator();
-  if (!operator) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const auth = await requireAccess({ anyNav: ["users"], tab: "tab:users_staff" });
+  if (!auth.ok) return auth.response;
 
   await ensureControlSchema();
 
@@ -59,6 +61,8 @@ export async function GET() {
       role: prof?.role ?? "doctor",
       status: prof?.status ?? "active",
       department: prof?.department ?? "General OPD",
+      customNavs: prof?.customNavs ?? null,
+      customTabs: prof?.customTabs ?? null,
       notes: prof?.notes ?? null,
       consultationsCount: countMatches(
         allConsults.map((c) => c.doctorId),
@@ -82,10 +86,8 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const operator = await requireOperator();
-  if (!operator) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const auth = await requireAccess({ anyNav: ["users"], tab: "tab:users_staff" });
+  if (!auth.ok) return auth.response;
 
   await ensureControlSchema();
   const body = (await req.json().catch(() => null)) as Record<
@@ -115,6 +117,13 @@ export async function POST(req: NextRequest) {
     typeof body.department === "string" && body.department.trim()
       ? body.department.trim()
       : "General OPD";
+
+  const customNavs = Array.isArray(body.customNavs)
+    ? body.customNavs.filter((x): x is string => typeof x === "string" && VALID_NAV.has(x))
+    : null;
+  const customTabs = Array.isArray(body.customTabs)
+    ? body.customTabs.filter((x): x is string => typeof x === "string" && VALID_TAB.has(x))
+    : null;
 
   if (!username || password.length < 4) {
     return NextResponse.json(
@@ -158,6 +167,8 @@ export async function POST(req: NextRequest) {
     role,
     status: "active",
     department,
+    customNavs,
+    customTabs,
     notes:
       typeof body.notes === "string" && body.notes.trim()
         ? body.notes.trim()
@@ -165,7 +176,7 @@ export async function POST(req: NextRequest) {
   });
 
   await logAudit({
-    actor: operator,
+    actor: auth.operator,
     action: "user.create",
     entityType: "user",
     entityId: created.id,
@@ -173,7 +184,16 @@ export async function POST(req: NextRequest) {
   });
 
   return NextResponse.json(
-    { data: { ...created, role, status: "active", department } },
+    {
+      data: {
+        ...created,
+        role,
+        status: "active",
+        department,
+        customNavs,
+        customTabs,
+      },
+    },
     { status: 201 }
   );
 }

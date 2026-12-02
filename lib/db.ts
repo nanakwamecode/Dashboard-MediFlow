@@ -1,6 +1,7 @@
 import { neon } from "@neondatabase/serverless";
 import { drizzle } from "drizzle-orm/neon-http";
 import * as schema from "./schema";
+import { DEFAULT_ROLE_DEFINITIONS } from "./permissions";
 
 if (!process.env.DATABASE_URL) {
   throw new Error("DATABASE_URL environment variable is not set");
@@ -23,15 +24,48 @@ export async function ensureControlSchema(): Promise<void> {
         await sql`ALTER TABLE vitals ADD COLUMN IF NOT EXISTS bmi REAL;`;
 
         await sql`
+          CREATE TABLE IF NOT EXISTS role_permissions (
+            role VARCHAR(40) PRIMARY KEY,
+            label VARCHAR(100) NOT NULL,
+            description TEXT,
+            allowed_navs JSONB NOT NULL DEFAULT '[]'::jsonb,
+            allowed_tabs JSONB NOT NULL DEFAULT '[]'::jsonb,
+            is_system BOOLEAN NOT NULL DEFAULT FALSE,
+            updated_by VARCHAR(200) NOT NULL DEFAULT 'System',
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+          );
+        `;
+
+        for (const def of DEFAULT_ROLE_DEFINITIONS) {
+          await sql`
+            INSERT INTO role_permissions (role, label, description, allowed_navs, allowed_tabs, is_system)
+            VALUES (
+              ${def.role},
+              ${def.label},
+              ${def.description},
+              ${JSON.stringify(def.allowedNavs)}::jsonb,
+              ${JSON.stringify(def.allowedTabs)}::jsonb,
+              TRUE
+            )
+            ON CONFLICT (role) DO NOTHING;
+          `;
+        }
+
+        await sql`
           CREATE TABLE IF NOT EXISTS staff_profiles (
             user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
             role VARCHAR(40) NOT NULL DEFAULT 'doctor',
             status VARCHAR(30) NOT NULL DEFAULT 'active',
             department VARCHAR(100) NOT NULL DEFAULT 'General OPD',
+            custom_navs JSONB,
+            custom_tabs JSONB,
             notes TEXT,
             updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
           );
         `;
+
+        await sql`ALTER TABLE staff_profiles ADD COLUMN IF NOT EXISTS custom_navs JSONB;`;
+        await sql`ALTER TABLE staff_profiles ADD COLUMN IF NOT EXISTS custom_tabs JSONB;`;
 
         await sql`
           CREATE TABLE IF NOT EXISTS clinic_settings (

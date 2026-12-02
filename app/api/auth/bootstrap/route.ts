@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db, ensureControlSchema } from "@/lib/db";
 import { staffProfiles, users } from "@/lib/schema";
-import { createSession } from "@/lib/auth";
+import { createSession, resolveUserPermissions } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
 import { count } from "drizzle-orm";
 import bcrypt from "bcryptjs";
@@ -68,6 +68,8 @@ export async function POST(req: NextRequest) {
       department: "Administration",
     });
 
+    const perms = await resolveUserPermissions("admin");
+
     await createSession({
       userId: created.id,
       username: created.username,
@@ -84,7 +86,7 @@ export async function POST(req: NextRequest) {
     });
 
     return NextResponse.json(
-      { user: { ...created, role: "admin" } },
+      { user: { ...created, role: "admin", ...perms } },
       { status: 201 }
     );
   } catch (error) {

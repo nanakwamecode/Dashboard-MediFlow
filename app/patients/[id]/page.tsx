@@ -34,6 +34,7 @@ import LabResultModal from "@/components/modals/LabResultModal";
 import PrescriptionFormModal from "@/components/modals/PrescriptionFormModal";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import { useToast } from "@/components/common/ToastProvider";
+import { useAuthStore } from "@/store/authStore";
 import { classifyBp } from "@/lib/clinical";
 import { openPrintableLabReport } from "@/lib/labReportPrint";
 import { cn, formatFullDate, getInitials } from "@/lib/utils";
@@ -63,10 +64,34 @@ export default function PatientDetailPage({
   const router = useRouter();
   const queryClient = useQueryClient();
   const { showToast } = useToast();
+  const userAllowedTabs = useAuthStore((s) => s.user?.allowedTabs);
+  const allowedTabs = userAllowedTabs ?? [];
 
-  const [tab, setTab] = useState<
+  const canVitals = allowedTabs.includes("tab:patient_vitals");
+  const canConsults = allowedTabs.includes("tab:patient_consultations");
+  const canLabs = allowedTabs.includes("tab:patient_labs");
+  const canPharmacy = allowedTabs.includes("tab:patient_pharmacy");
+
+  const defaultTab: "vitals" | "consultations" | "labs" | "pharmacy" =
+    canVitals
+      ? "vitals"
+      : canConsults
+        ? "consultations"
+        : canLabs
+          ? "labs"
+          : "pharmacy";
+
+  const [selectedTab, setSelectedTab] = useState<
     "vitals" | "consultations" | "labs" | "pharmacy"
-  >("vitals");
+  >(defaultTab);
+  const tab =
+    (selectedTab === "vitals" && canVitals) ||
+    (selectedTab === "consultations" && canConsults) ||
+    (selectedTab === "labs" && canLabs) ||
+    (selectedTab === "pharmacy" && canPharmacy)
+      ? selectedTab
+      : defaultTab;
+  const setTab = setSelectedTab;
 
   const [editPtOpen, setEditPtOpen] = useState(false);
   const [confirmDeletePt, setConfirmDeletePt] = useState(false);
@@ -235,43 +260,51 @@ export default function PatientDetailPage({
           </div>
 
           <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setEditingVital(null);
-                setVitalsModalOpen(true);
-              }}
-              className="flex cursor-pointer items-center gap-1 rounded-xl bg-accent px-3 py-2 text-xs font-bold text-white hover:bg-accent-hover"
-            >
-              <Plus className="h-3.5 w-3.5" /> Vitals
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setEditingConsult(null);
-                setConsultModalOpen(true);
-              }}
-              className="flex cursor-pointer items-center gap-1 rounded-xl border border-border bg-bg px-3 py-2 text-xs font-bold text-ink hover:bg-bg-2"
-            >
-              <Plus className="h-3.5 w-3.5" /> Consult
-            </button>
-            <button
-              type="button"
-              onClick={() => setLabModalOpen(true)}
-              className="flex cursor-pointer items-center gap-1 rounded-xl border border-border bg-bg px-3 py-2 text-xs font-bold text-ink hover:bg-bg-2"
-            >
-              <Plus className="h-3.5 w-3.5" /> Lab
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setEditingRx(null);
-                setRxModalOpen(true);
-              }}
-              className="flex cursor-pointer items-center gap-1 rounded-xl border border-border bg-bg px-3 py-2 text-xs font-bold text-ink hover:bg-bg-2"
-            >
-              <Plus className="h-3.5 w-3.5" /> Rx
-            </button>
+            {canVitals && (
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingVital(null);
+                  setVitalsModalOpen(true);
+                }}
+                className="flex cursor-pointer items-center gap-1 rounded-xl bg-accent px-3 py-2 text-xs font-bold text-white hover:bg-accent-hover"
+              >
+                <Plus className="h-3.5 w-3.5" /> Vitals
+              </button>
+            )}
+            {canConsults && (
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingConsult(null);
+                  setConsultModalOpen(true);
+                }}
+                className="flex cursor-pointer items-center gap-1 rounded-xl border border-border bg-bg px-3 py-2 text-xs font-bold text-ink hover:bg-bg-2"
+              >
+                <Plus className="h-3.5 w-3.5" /> Consult
+              </button>
+            )}
+            {canLabs && (
+              <button
+                type="button"
+                onClick={() => setLabModalOpen(true)}
+                className="flex cursor-pointer items-center gap-1 rounded-xl border border-border bg-bg px-3 py-2 text-xs font-bold text-ink hover:bg-bg-2"
+              >
+                <Plus className="h-3.5 w-3.5" /> Lab
+              </button>
+            )}
+            {canPharmacy && (
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingRx(null);
+                  setRxModalOpen(true);
+                }}
+                className="flex cursor-pointer items-center gap-1 rounded-xl border border-border bg-bg px-3 py-2 text-xs font-bold text-ink hover:bg-bg-2"
+              >
+                <Plus className="h-3.5 w-3.5" /> Rx
+              </button>
+            )}
           </div>
         </div>
 
@@ -320,27 +353,31 @@ export default function PatientDetailPage({
       <div className="mb-5 flex flex-wrap gap-2">
         {(
           [
-            {
-              key: "vitals",
+            canVitals && {
+              key: "vitals" as const,
               label: `Vitals (${vitals.length})`,
               icon: Activity,
             },
-            {
-              key: "consultations",
+            canConsults && {
+              key: "consultations" as const,
               label: `Consultations (${consultations.length})`,
               icon: Stethoscope,
             },
-            {
-              key: "labs",
+            canLabs && {
+              key: "labs" as const,
               label: `Labs (${labs.length})`,
               icon: FlaskConical,
             },
-            {
-              key: "pharmacy",
+            canPharmacy && {
+              key: "pharmacy" as const,
               label: `Prescriptions (${prescriptions.length})`,
               icon: Pill,
             },
-          ] as const
+          ].filter(Boolean) as Array<{
+            key: "vitals" | "consultations" | "labs" | "pharmacy";
+            label: string;
+            icon: React.ComponentType<{ className?: string }>;
+          }>
         ).map((t) => {
           const Icon = t.icon;
           return (

@@ -8,14 +8,13 @@ import {
   prescriptions,
   vitals,
 } from "@/lib/schema";
-import { requireOperator } from "@/lib/auth";
+import { requireAccess } from "@/lib/auth";
 import { desc, eq } from "drizzle-orm";
 
 export async function GET(req: NextRequest) {
-  const operator = await requireOperator();
-  if (!operator) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const auth = await requireAccess({ anyNav: ["audit"] });
+  if (!auth.ok) return auth.response;
+  const operator = auth.operator;
 
   await ensureControlSchema();
   const limitParam = parseInt(req.nextUrl.searchParams.get("limit") || "150", 10);
@@ -131,8 +130,12 @@ export async function GET(req: NextRequest) {
 
   return NextResponse.json({
     data: {
-      auditLogs: audits,
-      clinicalFeed,
+      auditLogs: operator.allowedTabs.includes("tab:audit_governance")
+        ? audits
+        : [],
+      clinicalFeed: operator.allowedTabs.includes("tab:audit_clinical")
+        ? clinicalFeed
+        : [],
     },
   });
 }

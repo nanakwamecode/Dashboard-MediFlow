@@ -1,15 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db, ensureControlSchema } from "@/lib/db";
 import { patients, prescriptions } from "@/lib/schema";
-import { requireOperator } from "@/lib/auth";
+import { requireAccess } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
 import { desc, eq } from "drizzle-orm";
 
 export async function GET(req: NextRequest) {
-  const operator = await requireOperator();
-  if (!operator) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const auth = await requireAccess({ anyNav: ["pharmacy", "patients"] });
+  if (!auth.ok) return auth.response;
 
   await ensureControlSchema();
   const patientId = req.nextUrl.searchParams.get("patientId")?.trim();
@@ -41,10 +39,9 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const operator = await requireOperator();
-  if (!operator) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const auth = await requireAccess({ anyNav: ["pharmacy", "patients", "overview"] });
+  if (!auth.ok) return auth.response;
+  const operator = auth.operator;
 
   await ensureControlSchema();
   const body = (await req.json().catch(() => null)) as Record<

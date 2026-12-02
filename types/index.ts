@@ -86,6 +86,17 @@ export interface PrescriptionRecord {
   ptOpd?: string | null;
 }
 
+export interface RolePermission {
+  role: string;
+  label: string;
+  description?: string | null;
+  allowedNavs: string[];
+  allowedTabs: string[];
+  isSystem: boolean;
+  updatedBy: string;
+  updatedAt: string;
+}
+
 export interface StaffMember {
   id: string;
   username: string;
@@ -95,6 +106,8 @@ export interface StaffMember {
   role: string;
   status: "active" | "suspended";
   department: string;
+  customNavs?: string[] | null;
+  customTabs?: string[] | null;
   notes?: string | null;
   consultationsCount: number;
   labsRequestedCount: number;

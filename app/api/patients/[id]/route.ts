@@ -7,7 +7,7 @@ import {
   prescriptions,
   vitals,
 } from "@/lib/schema";
-import { requireOperator } from "@/lib/auth";
+import { requireAccess } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
 import { desc, eq } from "drizzle-orm";
 
@@ -16,10 +16,9 @@ interface RouteParams {
 }
 
 export async function GET(_req: NextRequest, { params }: RouteParams) {
-  const operator = await requireOperator();
-  if (!operator) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const auth = await requireAccess({ anyNav: ["patients"] });
+  if (!auth.ok) return auth.response;
+  const operator = auth.operator;
 
   await ensureControlSchema();
   const { id } = await params;
@@ -60,19 +59,24 @@ export async function GET(_req: NextRequest, { params }: RouteParams) {
   return NextResponse.json({
     data: {
       patient,
-      vitals: ptVitals,
-      consultations: ptConsults,
-      labs: ptLabs,
-      prescriptions: ptRx,
+      vitals: operator.allowedTabs.includes("tab:patient_vitals")
+        ? ptVitals
+        : [],
+      consultations: operator.allowedTabs.includes("tab:patient_consultations")
+        ? ptConsults
+        : [],
+      labs: operator.allowedTabs.includes("tab:patient_labs") ? ptLabs : [],
+      prescriptions: operator.allowedTabs.includes("tab:patient_pharmacy")
+        ? ptRx
+        : [],
     },
   });
 }
 
 export async function PATCH(req: NextRequest, { params }: RouteParams) {
-  const operator = await requireOperator();
-  if (!operator) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const auth = await requireAccess({ anyNav: ["patients"] });
+  if (!auth.ok) return auth.response;
+  const operator = auth.operator;
 
   await ensureControlSchema();
   const { id } = await params;
@@ -142,10 +146,9 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
 }
 
 export async function DELETE(_req: NextRequest, { params }: RouteParams) {
-  const operator = await requireOperator();
-  if (!operator) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const auth = await requireAccess({ anyNav: ["patients"] });
+  if (!auth.ok) return auth.response;
+  const operator = auth.operator;
 
   await ensureControlSchema();
   const { id } = await params;

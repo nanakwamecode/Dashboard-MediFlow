@@ -132,6 +132,19 @@ export const prescriptions = pgTable("prescriptions", {
 });
 
 /* ─── Control Plane Tables (Dashboard MediFlow) ─── */
+export const rolePermissions = pgTable("role_permissions", {
+  role: varchar("role", { length: 40 }).primaryKey(),
+  label: varchar("label", { length: 100 }).notNull(),
+  description: text("description"),
+  allowedNavs: jsonb("allowed_navs").$type<string[]>().notNull(),
+  allowedTabs: jsonb("allowed_tabs").$type<string[]>().notNull(),
+  isSystem: boolean("is_system").default(false).notNull(),
+  updatedBy: varchar("updated_by", { length: 200 }).default("System").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+});
+
 export const staffProfiles = pgTable("staff_profiles", {
   userId: uuid("user_id")
     .primaryKey()
@@ -139,6 +152,8 @@ export const staffProfiles = pgTable("staff_profiles", {
   role: varchar("role", { length: 40 }).default("doctor").notNull(),
   status: varchar("status", { length: 30 }).default("active").notNull(),
   department: varchar("department", { length: 100 }).default("General OPD").notNull(),
+  customNavs: jsonb("custom_navs").$type<string[] | null>(),
+  customTabs: jsonb("custom_tabs").$type<string[] | null>(),
   notes: text("notes"),
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .defaultNow()

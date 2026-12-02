@@ -35,6 +35,7 @@ import LabFormModal from "@/components/modals/LabFormModal";
 import LabResultModal from "@/components/modals/LabResultModal";
 import PrescriptionFormModal from "@/components/modals/PrescriptionFormModal";
 import { useToast } from "@/components/common/ToastProvider";
+import { useAuthStore } from "@/store/authStore";
 import { cn, formatFullDate, formatRelativeTime } from "@/lib/utils";
 import type { AuditLogRow, LabRecord, PrescriptionRecord } from "@/types";
 
@@ -70,6 +71,9 @@ interface OverviewData {
 export default function CommandCenterPage() {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
+  const user = useAuthStore((s) => s.user);
+  const allowedNavs = user?.allowedNavs ?? [];
+  const hasOverview = allowedNavs.includes("overview");
 
   const [queueTab, setQueueTab] = useState<"labs" | "pharmacy">("labs");
   const [patientModal, setPatientModal] = useState(false);
@@ -87,6 +91,7 @@ export default function CommandCenterPage() {
       if (!res.ok) throw new Error("Failed to load overview");
       return (await res.json()).data;
     },
+    enabled: hasOverview,
     refetchInterval: 30000,
   });
 
@@ -142,42 +147,52 @@ export default function CommandCenterPage() {
       subtitle="Real-time operational control across all clinical departments, staff, and policies"
       actions={
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setVitalsModal(true)}
-            className="cursor-pointer rounded-xl border border-border bg-card px-3 py-2 text-xs font-bold text-ink transition-colors hover:bg-bg-2"
-          >
-            + Vitals
-          </button>
-          <button
-            type="button"
-            onClick={() => setConsultModal(true)}
-            className="cursor-pointer rounded-xl border border-border bg-card px-3 py-2 text-xs font-bold text-ink transition-colors hover:bg-bg-2"
-          >
-            + Consult
-          </button>
-          <button
-            type="button"
-            onClick={() => setLabModal(true)}
-            className="cursor-pointer rounded-xl border border-border bg-card px-3 py-2 text-xs font-bold text-ink transition-colors hover:bg-bg-2"
-          >
-            + Lab
-          </button>
-          <button
-            type="button"
-            onClick={() => setRxModal(true)}
-            className="cursor-pointer rounded-xl border border-border bg-card px-3 py-2 text-xs font-bold text-ink transition-colors hover:bg-bg-2"
-          >
-            + Rx
-          </button>
-          <button
-            type="button"
-            onClick={() => setPatientModal(true)}
-            className="flex cursor-pointer items-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-accent-hover"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            New Patient
-          </button>
+          {allowedNavs.includes("vitals") && (
+            <button
+              type="button"
+              onClick={() => setVitalsModal(true)}
+              className="cursor-pointer rounded-xl border border-border bg-card px-3 py-2 text-xs font-bold text-ink transition-colors hover:bg-bg-2"
+            >
+              + Vitals
+            </button>
+          )}
+          {allowedNavs.includes("consultations") && (
+            <button
+              type="button"
+              onClick={() => setConsultModal(true)}
+              className="cursor-pointer rounded-xl border border-border bg-card px-3 py-2 text-xs font-bold text-ink transition-colors hover:bg-bg-2"
+            >
+              + Consult
+            </button>
+          )}
+          {allowedNavs.includes("labs") && (
+            <button
+              type="button"
+              onClick={() => setLabModal(true)}
+              className="cursor-pointer rounded-xl border border-border bg-card px-3 py-2 text-xs font-bold text-ink transition-colors hover:bg-bg-2"
+            >
+              + Lab
+            </button>
+          )}
+          {allowedNavs.includes("pharmacy") && (
+            <button
+              type="button"
+              onClick={() => setRxModal(true)}
+              className="cursor-pointer rounded-xl border border-border bg-card px-3 py-2 text-xs font-bold text-ink transition-colors hover:bg-bg-2"
+            >
+              + Rx
+            </button>
+          )}
+          {allowedNavs.includes("patients") && (
+            <button
+              type="button"
+              onClick={() => setPatientModal(true)}
+              className="flex cursor-pointer items-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-accent-hover"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              New Patient
+            </button>
+          )}
         </div>
       }
     >
@@ -463,22 +478,24 @@ export default function CommandCenterPage() {
                             {formatFullDate(l.timeRequested)}
                           </div>
                         </div>
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setActiveLabForResult(l)}
-                            className="cursor-pointer rounded-lg bg-accent px-3 py-1.5 text-xs font-bold text-white hover:bg-accent-hover"
-                          >
-                            Enter Result
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => cancelLabMut.mutate(l.id)}
-                            className="cursor-pointer rounded-lg border border-border px-2.5 py-1.5 text-xs font-bold text-ink-3 hover:bg-status-high-bg hover:text-status-high"
-                          >
-                            Cancel
-                          </button>
-                        </div>
+                        {allowedNavs.includes("labs") && (
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setActiveLabForResult(l)}
+                              className="cursor-pointer rounded-lg bg-accent px-3 py-1.5 text-xs font-bold text-white hover:bg-accent-hover"
+                            >
+                              Enter Result
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => cancelLabMut.mutate(l.id)}
+                              className="cursor-pointer rounded-lg border border-border px-2.5 py-1.5 text-xs font-bold text-ink-3 hover:bg-status-high-bg hover:text-status-high"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        )}
                       </div>
                     ))
                   )
@@ -508,28 +525,30 @@ export default function CommandCenterPage() {
                           {rx.dosage} · {rx.instructions} · By {rx.prescribedBy}
                         </div>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            dispenseMut.mutate({ id: rx.id, status: "dispensed" })
-                          }
-                          className="flex cursor-pointer items-center gap-1 rounded-lg bg-status-normal px-3 py-1.5 text-xs font-bold text-white hover:opacity-90"
-                        >
-                          <CheckCircle2 className="h-3.5 w-3.5" />
-                          Dispense
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            dispenseMut.mutate({ id: rx.id, status: "cancelled" })
-                          }
-                          className="flex cursor-pointer items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-xs font-bold text-ink-3 hover:bg-status-high-bg hover:text-status-high"
-                        >
-                          <XCircle className="h-3.5 w-3.5" />
-                          Cancel
-                        </button>
-                      </div>
+                      {allowedNavs.includes("pharmacy") && (
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              dispenseMut.mutate({ id: rx.id, status: "dispensed" })
+                            }
+                            className="flex cursor-pointer items-center gap-1 rounded-lg bg-status-normal px-3 py-1.5 text-xs font-bold text-white hover:opacity-90"
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            Dispense
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              dispenseMut.mutate({ id: rx.id, status: "cancelled" })
+                            }
+                            className="flex cursor-pointer items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-xs font-bold text-ink-3 hover:bg-status-high-bg hover:text-status-high"
+                          >
+                            <XCircle className="h-3.5 w-3.5" />
+                            Cancel
+                          </button>
+                        </div>
+                      )}
                     </div>
                   ))
                 )}

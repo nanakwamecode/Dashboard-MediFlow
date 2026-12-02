@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Database,
@@ -339,6 +340,23 @@ export default function SettingsPage() {
                   }
                   className="h-4 w-4 accent-accent"
                 />
+              </div>
+
+              <div className="flex items-center justify-between rounded-xl border border-accent/25 bg-accent/5 px-4 py-3">
+                <div>
+                  <div className="text-xs font-bold text-ink">
+                    Role Navigation & Tab Permissions
+                  </div>
+                  <div className="text-[11px] text-ink-3">
+                    Configure which sidebar items and module tabs each role can access
+                  </div>
+                </div>
+                <Link
+                  href="/users"
+                  className="shrink-0 rounded-lg bg-accent px-3 py-1.5 text-[11px] font-bold text-white hover:bg-accent-hover"
+                >
+                  Open Matrix
+                </Link>
               </div>
             </div>
           </div>

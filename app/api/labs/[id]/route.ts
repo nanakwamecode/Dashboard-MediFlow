@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db, ensureControlSchema } from "@/lib/db";
 import { labInvestigations } from "@/lib/schema";
-import { requireOperator } from "@/lib/auth";
+import { requireAccess } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
 import { eq } from "drizzle-orm";
 
@@ -10,10 +10,9 @@ interface RouteParams {
 }
 
 export async function PATCH(req: NextRequest, { params }: RouteParams) {
-  const operator = await requireOperator();
-  if (!operator) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const auth = await requireAccess({ anyNav: ["labs", "patients", "overview"] });
+  if (!auth.ok) return auth.response;
+  const operator = auth.operator;
 
   await ensureControlSchema();
   const { id } = await params;
@@ -94,10 +93,9 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
 }
 
 export async function DELETE(_req: NextRequest, { params }: RouteParams) {
-  const operator = await requireOperator();
-  if (!operator) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const auth = await requireAccess({ anyNav: ["labs", "patients"] });
+  if (!auth.ok) return auth.response;
+  const operator = auth.operator;
 
   await ensureControlSchema();
   const { id } = await params;

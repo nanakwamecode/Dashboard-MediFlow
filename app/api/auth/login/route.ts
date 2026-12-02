@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db, ensureControlSchema } from "@/lib/db";
 import { staffProfiles, users } from "@/lib/schema";
-import { createSession } from "@/lib/auth";
+import { createSession, resolveUserPermissions } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
 import { eq } from "drizzle-orm";
 import bcrypt from "bcryptjs";
@@ -37,8 +37,12 @@ export async function POST(req: NextRequest) {
         username: users.username,
         displayName: users.displayName,
         passwordHash: users.passwordHash,
+        phone: users.phone,
         role: staffProfiles.role,
         status: staffProfiles.status,
+        department: staffProfiles.department,
+        customNavs: staffProfiles.customNavs,
+        customTabs: staffProfiles.customTabs,
       })
       .from(users)
       .leftJoin(staffProfiles, eq(users.id, staffProfiles.userId))
@@ -76,6 +80,12 @@ export async function POST(req: NextRequest) {
       .values({ userId: row.id, role, status: "active" })
       .onConflictDoNothing();
 
+    const perms = await resolveUserPermissions(
+      role,
+      row.customNavs,
+      row.customTabs
+    );
+
     await createSession({
       userId: row.id,
       username: row.username,
@@ -96,7 +106,10 @@ export async function POST(req: NextRequest) {
         id: row.id,
         username: row.username,
         displayName: row.displayName,
+        phone: row.phone,
         role,
+        department: row.department ?? "Administration",
+        ...perms,
       },
     });
   } catch (error) {

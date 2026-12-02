@@ -16,6 +16,7 @@ import LabFormModal from "@/components/modals/LabFormModal";
 import LabResultModal from "@/components/modals/LabResultModal";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import { useToast } from "@/components/common/ToastProvider";
+import { useAuthStore } from "@/store/authStore";
 import { LAB_CATEGORIES } from "@/lib/clinical";
 import { openPrintableLabReport } from "@/lib/labReportPrint";
 import { cn, downloadCsv, formatFullDate } from "@/lib/utils";
@@ -24,8 +25,22 @@ import type { ClinicSettings, LabRecord, LabStatus } from "@/types";
 export default function LabsPage() {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
+  const userAllowedTabs = useAuthStore((s) => s.user?.allowedTabs);
+  const allowedTabs = userAllowedTabs ?? [];
+  const canQueue = allowedTabs.includes("tab:labs_queue");
+  const canCatalog = allowedTabs.includes("tab:labs_catalog");
 
-  const [view, setView] = useState<"queue" | "catalog">("queue");
+  const [selectedView, setSelectedView] = useState<"queue" | "catalog">(
+    canQueue ? "queue" : "catalog"
+  );
+  const view =
+    (selectedView === "queue" && canQueue) ||
+    (selectedView === "catalog" && canCatalog)
+      ? selectedView
+      : canQueue
+        ? "queue"
+        : "catalog";
+  const setView = setSelectedView;
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | LabStatus>("all");
   const [orderOpen, setOrderOpen] = useState(false);
@@ -155,30 +170,34 @@ export default function LabsPage() {
       actions={
         <div className="flex items-center gap-2">
           <div className="flex rounded-xl border border-border bg-card p-1">
-            <button
-              type="button"
-              onClick={() => setView("queue")}
-              className={cn(
-                "cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold",
-                view === "queue"
-                  ? "bg-accent text-white"
-                  : "text-ink-3 hover:text-ink"
-              )}
-            >
-              Investigations
-            </button>
-            <button
-              type="button"
-              onClick={() => setView("catalog")}
-              className={cn(
-                "cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold",
-                view === "catalog"
-                  ? "bg-accent text-white"
-                  : "text-ink-3 hover:text-ink"
-              )}
-            >
-              Test Catalog
-            </button>
+            {canQueue && (
+              <button
+                type="button"
+                onClick={() => setView("queue")}
+                className={cn(
+                  "cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold",
+                  view === "queue"
+                    ? "bg-accent text-white"
+                    : "text-ink-3 hover:text-ink"
+                )}
+              >
+                Investigations
+              </button>
+            )}
+            {canCatalog && (
+              <button
+                type="button"
+                onClick={() => setView("catalog")}
+                className={cn(
+                  "cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold",
+                  view === "catalog"
+                    ? "bg-accent text-white"
+                    : "text-ink-3 hover:text-ink"
+                )}
+              >
+                Test Catalog
+              </button>
+            )}
           </div>
           <button
             type="button"

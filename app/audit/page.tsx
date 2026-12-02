@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Download, Search } from "lucide-react";
 import ControlShell from "@/components/layout/ControlShell";
 import { useToast } from "@/components/common/ToastProvider";
+import { useAuthStore } from "@/store/authStore";
 import { cn, downloadCsv, formatFullDate } from "@/lib/utils";
 import type { AuditLogRow } from "@/types";
 
@@ -22,7 +23,22 @@ interface ClinicalFeedItem {
 
 export default function AuditAndRecordsPage() {
   const { showToast } = useToast();
-  const [tab, setTab] = useState<"audit" | "records">("audit");
+  const userAllowedTabs = useAuthStore((s) => s.user?.allowedTabs);
+  const allowedTabs = userAllowedTabs ?? [];
+  const canAudit = allowedTabs.includes("tab:audit_governance");
+  const canRecords = allowedTabs.includes("tab:audit_clinical");
+
+  const [selectedTab, setSelectedTab] = useState<"audit" | "records">(
+    canAudit ? "audit" : "records"
+  );
+  const tab =
+    (selectedTab === "audit" && canAudit) ||
+    (selectedTab === "records" && canRecords)
+      ? selectedTab
+      : canAudit
+        ? "audit"
+        : "records";
+  const setTab = setSelectedTab;
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
 
@@ -103,36 +119,40 @@ export default function AuditAndRecordsPage() {
       actions={
         <div className="flex items-center gap-2">
           <div className="flex rounded-xl border border-border bg-card p-1">
-            <button
-              type="button"
-              onClick={() => {
-                setTab("audit");
-                setTypeFilter("all");
-              }}
-              className={cn(
-                "cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold",
-                tab === "audit"
-                  ? "bg-accent text-white"
-                  : "text-ink-3 hover:text-ink"
-              )}
-            >
-              Governance Audit
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setTab("records");
-                setTypeFilter("all");
-              }}
-              className={cn(
-                "cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold",
-                tab === "records"
-                  ? "bg-accent text-white"
-                  : "text-ink-3 hover:text-ink"
-              )}
-            >
-              Clinical Records
-            </button>
+            {canAudit && (
+              <button
+                type="button"
+                onClick={() => {
+                  setTab("audit");
+                  setTypeFilter("all");
+                }}
+                className={cn(
+                  "cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold",
+                  tab === "audit"
+                    ? "bg-accent text-white"
+                    : "text-ink-3 hover:text-ink"
+                )}
+              >
+                Governance Audit
+              </button>
+            )}
+            {canRecords && (
+              <button
+                type="button"
+                onClick={() => {
+                  setTab("records");
+                  setTypeFilter("all");
+                }}
+                className={cn(
+                  "cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold",
+                  tab === "records"
+                    ? "bg-accent text-white"
+                    : "text-ink-3 hover:text-ink"
+                )}
+              >
+                Clinical Records
+              </button>
+            )}
           </div>
           <button
             type="button"

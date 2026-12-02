@@ -7,6 +7,9 @@ export interface OperatorUser {
   phone?: string | null;
   role: string;
   department?: string;
+  allowedNavs: string[];
+  allowedTabs: string[];
+  hasCustomOverride?: boolean;
 }
 
 interface AuthState {
